@@ -27,7 +27,7 @@ type Discord struct {
 // before calling the authentication methods.
 func New() *Discord {
 	return &Discord{
-		client:     &discordgo.Session{},
+		client:     DefaultSession(),
 		channelIDs: []string{},
 	}
 }
