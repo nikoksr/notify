@@ -3,7 +3,9 @@ package discord
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -283,4 +285,34 @@ func TestDiscord_AuthenticateWithoutSetClient(t *testing.T) {
 	require.True(t, ok, "client should be a *discordgo.Session")
 	require.Equal(t, "Bot standard-token", session.Token, "Token should be set correctly")
 	require.Equal(t, discordgo.IntentsGuildMessageTyping, session.Identify.Intents, "Intents should be set")
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestDiscord_NewAuthenticateAndSend(t *testing.T) {
+	t.Parallel()
+
+	d := New()
+	err := d.AuthenticateWithBotToken("standard-token")
+	require.NoError(t, err)
+
+	session, ok := d.client.(*discordgo.Session)
+	require.True(t, ok)
+	require.NotNil(t, session.Client, "default session HTTP client should be initialized")
+	require.NotNil(t, session.Ratelimiter, "default session ratelimiter should be initialized")
+
+	session.Client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"id":"1"}`)),
+		}, nil
+	})
+
+	d.AddReceivers("123456789")
+	require.NoError(t, d.Send(context.Background(), "Test Subject", "Test Message"))
 }
